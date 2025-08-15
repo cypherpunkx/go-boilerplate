@@ -1,0 +1,62 @@
+openapi: 3.1.0
+info:
+  title: CodeXA API
+  description: API documentation untuk aplikasi CodeXA
+  version: 1.0.0
+  contact:
+    name: CodeXA Team
+    email: support@codexa.com
+
+servers:
+  - url: http://localhost:8080
+    description: Development server
+  - url: https://api.codexa.com
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Mengecek status kesehatan aplikasi
+      responses:
+        '200':
+          description: Aplikasi berjalan dengan baik
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: 'OK'
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/v1/ping:
+    get:
+      summary: Simple ping endpoint
+      description: Endpoint sederhana untuk testing connectivity
+      responses:
+        '200':
+          description: Pong response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: 'pong'
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        code:
+          type: integer
+          description: Error code

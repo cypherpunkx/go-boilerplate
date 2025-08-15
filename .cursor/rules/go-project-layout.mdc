@@ -1,0 +1,153 @@
+---
+description: 'Go repository layout & constraints (/cmd, /internal, /pkg, dll) — enforce minimal main, visibility boundaries, dan anti-pattern /src.'
+globs:
+  - 'go.mod'
+  - '**/*.go'
+  - 'cmd/**'
+  - 'internal/**'
+  - 'pkg/**'
+  - 'vendor/**'
+  - 'api/**'
+  - 'web/**'
+  - 'configs/**'
+  - 'init/**'
+  - 'scripts/**'
+  - 'build/**'
+  - 'deployments/**'
+  - 'test/**'
+  - 'docs/**'
+  - 'tools/**'
+  - 'examples/**'
+  - 'third_party/**'
+  - 'githooks/**'
+  - 'assets/**'
+  - 'website/**'
+alwaysApply: true
+---
+
+# Tujuan
+
+Ikuti struktur direktori Go berikut untuk menjaga batasan visibilitas, reusability, dan kebersihan arsitektur. Saat menulis/merombak kode atau membuat file baru, patuhi aturan di bawah ini.
+
+## Prinsip Inti
+
+- **Pisahkan executable vs library**:
+  - `cmd/<app>` hanya berisi `main` minimal yang _mengimpor_ logika dari `internal/` atau `pkg/`.
+  - Hindari logika bisnis di `cmd/`.
+- **Privasi paket**:
+  - `internal/` = _private_. Hanya dapat diimport oleh paket yang berbagi common ancestor. Cocok untuk domain logic non-reusable atau implementation detail.
+  - `pkg/` = _public, reusable_. Hanya taruh kode yang stabil dan memang layak dipakai project lain.
+- **Eksplisitkan niat**:
+  - Jika tidak ingin dipakai ulang, taruh di `internal/`.
+  - Jika aman untuk dipakai eksternal, taruh di `pkg/` dengan API yang stabil.
+- **Anti-pattern**:
+  - **Jangan** buat direktori tingkat proyek bernama `/src`. Itu pola dari ekosistem lain dan membingungkan workspace Go.
+
+## Aturan per Direktori
+
+### /cmd
+
+- Setiap subdirektori = satu executable (contoh: `cmd/myapp` menghasilkan bin `myapp`).
+- **Main function minimal**:
+  - Hanya melakukan wiring: parse env/flag, konstruksi dependencies, panggil entrypoint dari `internal/` atau `pkg/`.
+  - **Jangan** definisikan logika bisnis di sini.
+- **Checklist**:
+  - [ ] `package main`
+  - [ ] `func main()` memanggil `internal/app/...` atau `pkg/...`
+  - [ ] Tidak ada tipe domain/infra kompleks di sini.
+
+### /internal
+
+- Untuk aplikasi & library **private**.
+- Struktur opsional untuk kejelasan:
+  - `internal/app/<appname>`: kode khusus aplikasi (composition root, CLI/server bootstrap).
+  - `internal/pkg/...`: kode **shared internal** (helper, adapter) yang dipakai beberapa app **di repo ini saja**.
+- Gunakan untuk boundary yang _dipaksa_ compiler (import terbatas oleh common ancestor).
+
+### /pkg
+
+- Library **public** yang boleh diimport project lain.
+- Taruh hanya API yang matang & stabil (jaga semver & backward compatibility).
+- Pertimbangkan dokumentasi Godoc & contoh penggunaan.
+
+### /vendor
+
+- Dependensi aplikasi bila **memerlukan vendoring** (mis. penguncian artefak build).
+- **Jangan commit** jika repo ini adalah _library_.
+- Jika menggunakan module proxy (default Go ≥1.13), `vendor` bisa tidak perlu.
+
+### /api
+
+- Spesifikasi OpenAPI/Swagger, JSON schema, proto, dsb.
+- Sinkronkan perubahan kontrak dengan codegen & test kontrak.
+
+### /web
+
+- Aset web: static, template server-side, SPA.
+
+### /configs
+
+- Template konfigurasi (confd/consul-template) atau default config.
+
+### /init
+
+- Konfigurasi init system/process manager (systemd, upstart, runit, supervisord).
+
+### /scripts
+
+- Script build/test/release/lint. Jaga idempotent & cross-platform bila memungkinkan.
+- Buat `make` target sederhana yang memanggil script ini.
+
+### /build
+
+- Packaging & CI:
+  - `build/package` untuk docker image, AMI, deb/rpm/pkg.
+  - `build/ci` untuk file CI (travis/circle/drone). Bila CI butuh lokasi khusus, simpan di sini lalu symlink bila memungkinkan.
+
+### /deployments
+
+- Template/orchestrations: docker-compose, Kubernetes/Helm, Terraform, dsb.
+- Boleh dinamai `/deploy` pada sebagian repo.
+
+### /test
+
+- Aplikasi uji eksternal, data uji.
+- Gunakan `testdata/` agar diabaikan Go tool, atau prefix `.`/`_` bila perlu.
+
+### Lainnya
+
+- `/docs`: design & user docs (tambahan di luar Godoc).
+- `/tools`: tool pendukung (boleh import `internal/` & `pkg/`).
+- `/examples`: contoh penggunaan aplikasi/library publik.
+- `/third_party`: helper eksternal, fork, util pihak ketiga (mis. Swagger UI).
+- `/githooks`: git hooks.
+- `/assets`: aset umum (logo, images).
+- `/website`: sumber data untuk website proyek bila tidak memakai GitHub Pages.
+
+## Konvensi Implementasi
+
+### Pembuatan Paket & Import
+
+- **Jika kode reusable & stabil → `pkg/...`**. Tulis API yang kecil, terdokumentasi, dan buat test publik.
+- **Jika kode implementasi internal → `internal/...`**. Bebas refactor tanpa kontrak publik.
+- **Kalau ragu, default ke `internal/`** sampai kebutuhan reuse terbukti.
+
+### Pola `main` minimal (contoh)
+
+```go
+// cmd/myapp/main.go
+package main
+
+import (
+  "log"
+  "os"
+
+  "myrepo/internal/app/myapp"
+)
+
+func main() {
+  if err := myapp.Run(os.Args, os.Environ()); err != nil {
+    log.Fatal(err)
+  }
+}
+```
